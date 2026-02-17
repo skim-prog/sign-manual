@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>한국어 지화 인식기 — Korean Finger Spelling Recognizer</title>
+    <meta name="description" content="MediaPipe 손 추적으로 한국 수어 지문자(자음·모음)를 실시간 인식하는 웹 앱">
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+
+    <!-- Intro Screen -->
+    <div id="intro-screen">
+        <div class="intro-bg"></div>
+        <div class="intro-content">
+            <div class="intro-icon">🤟</div>
+            <h1 class="intro-title">한국어 <span class="accent">지화</span> 인식기</h1>
+            <p class="intro-subtitle">카메라로 한글 지문자를 인식합니다<br>자음 14자 · 모음 10자</p>
+            <button id="enable-camera-btn" class="glow-btn">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 7l-7 5 7 5V7z" />
+                    <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                </svg>
+                카메라 시작
+            </button>
+            <p class="intro-hint">손 추적을 위해 카메라 접근 권한이 필요합니다</p>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="app" class="hidden">
+        <!-- Top Bar -->
+        <div class="top-bar">
+            <!-- Camera Feed -->
+            <div id="camera-container" class="camera-container">
+                <video id="camera-feed" autoplay playsinline></video>
+                <canvas id="overlay-canvas"></canvas>
+                <div class="cam-label">LIVE</div>
+            </div>
+
+            <!-- Recognition Result -->
+            <div class="result-area">
+                <div class="detected-letter-wrap">
+                    <div id="detected-letter" class="detected-letter">?</div>
+                    <div id="letter-name" class="letter-name">대기 중</div>
+                </div>
+                <div class="confidence-bar-wrap">
+                    <div class="confidence-label">확신도</div>
+                    <div class="confidence-bar">
+                        <div id="confidence-fill" class="confidence-fill" style="width:0%"></div>
+                    </div>
+                    <span id="confidence-pct" class="confidence-pct">0%</span>
+                </div>
+            </div>
+
+            <!-- Status -->
+            <div id="status-panel" class="status-panel">
+                <div class="status-dot warning"></div>
+                <span id="status-text">초기화 중...</span>
+            </div>
+        </div>
+
+        <!-- Composed Text Area -->
+        <div class="compose-area">
+            <div class="compose-header">
+                <h3>인식된 텍스트</h3>
+                <div class="compose-actions">
+                    <button id="backspace-btn" class="action-btn" title="마지막 글자 삭제">⌫</button>
+                    <button id="space-btn" class="action-btn" title="띄어쓰기">␣</button>
+                    <button id="clear-btn" class="action-btn" title="전체 지우기">✕</button>
+                    <button id="copy-btn" class="action-btn" title="복사">📋</button>
+                </div>
+            </div>
+            <div id="composed-text" class="composed-text">
+                <span class="placeholder-text">지화를 시작하면 여기에 글자가 나타납니다</span>
+            </div>
+        </div>
+
+        <!-- Bottom Area: Mode + Reference -->
+        <div class="bottom-area">
+            <!-- Mode Controls -->
+            <div class="mode-panel">
+                <button id="mode-detect" class="mode-btn active">🔍 인식 모드</button>
+                <button id="mode-practice" class="mode-btn">📝 연습 모드</button>
+                <button id="toggle-ref" class="mode-btn">📖 지화표</button>
+            </div>
+
+            <!-- Practice Mode Panel -->
+            <div id="practice-panel" class="practice-panel hidden">
+                <div class="practice-target">
+                    <span class="practice-label">이 글자를 만들어 보세요:</span>
+                    <div id="practice-char" class="practice-char">ㄱ</div>
+                    <div id="practice-hint" class="practice-hint"></div>
+                </div>
+                <div id="practice-feedback" class="practice-feedback"></div>
+                <button id="next-practice" class="action-btn">다음 글자 →</button>
+            </div>
+
+            <!-- Keyboard Shortcuts -->
+            <div class="shortcuts-panel">
+                <div class="shortcut-row"><kbd>ENTER</kbd><span>글자 확정</span></div>
+                <div class="shortcut-row"><kbd>SPACE</kbd><span>띄어쓰기</span></div>
+                <div class="shortcut-row"><kbd>BACKSPACE</kbd><span>삭제</span></div>
+                <div class="shortcut-row"><kbd>R</kbd><span>지화표 토글</span></div>
+            </div>
+        </div>
+
+        <!-- Reference Chart (Slide-in) -->
+        <div id="ref-chart" class="ref-chart hidden">
+            <div class="ref-header">
+                <h3>한글 지문자 표</h3>
+                <button id="close-ref" class="close-btn">✕</button>
+            </div>
+            <div class="ref-section">
+                <h4>자음 (14)</h4>
+                <div class="ref-grid" id="ref-consonants"></div>
+            </div>
+            <div class="ref-section">
+                <h4>모음 (10)</h4>
+                <div class="ref-grid" id="ref-vowels"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MediaPipe -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
